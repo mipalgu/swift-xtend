@@ -14,7 +14,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/mipalgu/swift-ecore", exact: "0.8.0"),
+        .package(url: "https://github.com/mipalgu/swift-ecore", exact: "0.8.5"),
     ],
     targets: [
         .target(
