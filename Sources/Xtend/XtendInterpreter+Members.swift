@@ -323,11 +323,15 @@ extension XtendInterpreter {
             let right = try number(arguments[1])
             return .double(name == "max" ? max(left, right) : min(left, right))
         case ("Math", "abs", 1):
-            if case .int(let value) = first { return .int(abs(value)) }
+            if case .int(let value) = first { return .int(value < 0 ? 0 &- value : value) }
             return .double(abs(try number(first)))
         case ("Math", "floor", 1): return .double((try number(first)).rounded(.down))
         case ("Math", "ceil", 1): return .double((try number(first)).rounded(.up))
-        case ("Math", "round", 1): return .int(Int((try number(first) + 0.5).rounded(.down)))
+        case ("Math", "round", 1):
+            let value = try number(first)
+            if value.isNaN { return .int(0) }
+            if let exact = Int(exactly: (value + 0.5).rounded(.down)) { return .int(exact) }
+            return .int(value < 0 ? Int.min : Int.max)
         case ("Math", "sqrt", 1): return .double((try number(first)).squareRoot())
         case ("Math", "pow", 2): return .double(pow(try number(first), try number(arguments[1])))
         default:
@@ -424,7 +428,7 @@ extension XtendInterpreter {
             }
         case .double(let number):
             switch Self.allowedName(name, in: XtendJavaSubset.valueMembers) {
-            case "intValue", "longValue": return arguments.isEmpty ? .int(Int(number)) : nil
+            case "intValue", "longValue": return arguments.isEmpty ? .int(Self.javaInteger(from: number)) : nil
             case "doubleValue", "floatValue": return arguments.isEmpty ? receiver : nil
             case "compareTo" where arguments.count == 1:
                 return .int(try compare(receiver, arguments[0], range: range, context))

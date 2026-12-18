@@ -84,7 +84,7 @@ extension XtendInterpreter {
             let resolved = try resolveOrFail(type, context)
             switch (value, resolved) {
             case (.int(let number), .builtin(.double)): return .double(Double(number))
-            case (.double(let number), .builtin(.integer)): return .int(Int(number))
+            case (.double(let number), .builtin(.integer)): return .int(Self.javaInteger(from: number))
             default:
                 guard conforms(value, to: resolved) else {
                     throw failure(.invalidCast, "Cannot cast \(value.typeDescription) to \(resolved.name)", range, context)
@@ -309,7 +309,10 @@ extension XtendInterpreter {
             switch operatorText {
             case "..": return .range(XtendRange(start: start, end: end, isInclusive: true, isDescending: start > end))
             case "..<": return .range(XtendRange(start: start, end: end, isInclusive: false, isDescending: false))
-            default: return .range(XtendRange(start: start - 1, end: end, isInclusive: true, isDescending: true))
+            default:
+                let (adjusted, overflow) = start.subtractingReportingOverflow(1)
+                if overflow { return .range(.empty) }
+                return .range(XtendRange(start: adjusted, end: end, isInclusive: true, isDescending: true))
             }
         case "+":
             if case .string = lhs { return .string(await text(of: lhs) + text(of: rhs)) }
@@ -354,7 +357,11 @@ extension XtendInterpreter {
             case "**": return .double(pow(Double(left), Double(right)))
             case "/", "%":
                 guard right != 0 else { throw failure(.divisionByZero, "Division by zero", range, context) }
-                return .int(operatorText == "/" ? left / right : left % right)
+                let result =
+                    operatorText == "/"
+                    ? left.dividedReportingOverflow(by: right).partialValue
+                    : left.remainderReportingOverflow(dividingBy: right).partialValue
+                return .int(result)
             default: break
             }
         }
@@ -382,6 +389,19 @@ extension XtendInterpreter {
         case .double(let number): return number
         default: return nil
         }
+    }
+
+    /// Converts a floating-point number to a whole number with Java's narrowing semantics.
+    ///
+    /// `NaN` becomes zero, values at or below `Int.min` clamp to `Int.min`, values at or above
+    /// `Int.max` clamp to `Int.max`, and finite in-range values truncate towards zero.
+    ///
+    /// - Parameter number: The floating-point number.
+    /// - Returns: The narrowed whole number.
+    static func javaInteger(from number: Double) -> Int {
+        if number.isNaN { return 0 }
+        if let exact = Int(exactly: number.rounded(.towardZero)) { return exact }
+        return number < 0 ? Int.min : Int.max
     }
 
     /// Compares numbers or strings.

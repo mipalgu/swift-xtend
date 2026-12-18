@@ -367,6 +367,9 @@ final class XtendPair {
 
 /// A range of whole numbers.
 struct XtendRange {
+    /// An empty range containing no whole numbers.
+    static let empty = XtendRange(start: 0, end: 0, isInclusive: false, isDescending: false)
+
     /// The first number.
     let start: Int
     /// The number after which (or before which, when counting down) the range ends.
@@ -379,10 +382,24 @@ struct XtendRange {
     /// The numbers of the range in order.
     var elements: [Int] {
         if isDescending {
-            let last = isInclusive ? end : end + 1
+            let last: Int
+            if isInclusive {
+                last = end
+            } else {
+                let (next, overflow) = end.addingReportingOverflow(1)
+                if overflow { return [] }
+                last = next
+            }
             return start >= last ? Array(stride(from: start, through: last, by: -1)) : []
         }
-        let last = isInclusive ? end : end - 1
+        let last: Int
+        if isInclusive {
+            last = end
+        } else {
+            let (prev, overflow) = end.subtractingReportingOverflow(1)
+            if overflow { return [] }
+            last = prev
+        }
         return start <= last ? Array(start...last) : []
     }
 }
